@@ -29,7 +29,7 @@ LOCATIONS = [
 # ----------------------------------
 
 # Available options: "remote", "onsite", "both"
-REMOTE_MODE = "remote"
+REMOTE_MODE = "both"
 
 
 # ----------------------------------

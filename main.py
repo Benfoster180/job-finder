@@ -8,7 +8,7 @@ from geopy.exc import GeocoderTimedOut, GeocoderUnavailable
 
 from config.config import (
     LOCATIONS,
-    Home_Location,
+    HOME_LOCATION,
     MAX_DISTANCE,
     SKILLS,
     JOB_TITLES,
@@ -36,14 +36,14 @@ geolocator = Nominatim(
     timeout=10
 )
 
-print(f"Finding coordinates for {Home_Location}...")
+print(f"Finding coordinates for {HOME_LOCATION}...")
 
 try:
-    home = geolocator.geocode(Home_Location)
+    home = geolocator.geocode(HOME_LOCATION)
 
     if home is None:
         raise ValueError(
-            f"Could not find home location: {Home_Location}"
+            f"Could not find home location: {HOME_LOCATION}"
         )
 
 except (GeocoderTimedOut, GeocoderUnavailable) as error:
@@ -83,7 +83,7 @@ for location in LOCATIONS:
 
         print(
             f"{location}: {distance:.2f} miles "
-            f"from {Home_Location}"
+            f"from {HOME_LOCATION}"
         )
 
     except (GeocoderTimedOut, GeocoderUnavailable) as error:
@@ -99,10 +99,21 @@ API_URL = "https://www.arbeitnow.com/api/job-board-api"
 
 print("\nRetrieving job listings...")
 
-response = requests.get(API_URL, timeout=20)
-response.raise_for_status()
+try:
+    response = requests.get(API_URL, timeout=20)
+    response.raise_for_status()
 
-jobs = response.json().get("data", [])
+    jobs = response.json().get("data", [])
+
+except requests.exceptions.RequestException as error:
+    raise RuntimeError(
+        f"Could not retrieve job listings: {error}"
+    )
+
+except ValueError as error:
+    raise RuntimeError(
+        f"The jobs API returned invalid JSON: {error}"
+    )
 
 print(f"Retrieved {len(jobs)} jobs.")
 print(f"Country: {COUNTRY}")
@@ -117,7 +128,7 @@ matching_jobs = []
 
 for job in jobs:
 
-    job_location = job.get("location", "")
+    job_location = job.get("location") or ""
 
     # Check whether the job is remote
     is_remote = job.get("remote", False)
@@ -162,8 +173,13 @@ for job in jobs:
     # Skills and job title matching
     # ----------------------------------
 
-    description = job.get("description", "")
-    tags = " ".join(job.get("tags", []))
+    description = job.get("description") or ""
+
+    job_tags = job.get("tags") or []
+
+    tags = " ".join(
+        str(tag) for tag in job_tags
+    )
 
     job_content = f"{description} {tags}".lower()
 
@@ -172,13 +188,14 @@ for job in jobs:
         if skill.lower() in job_content
     ]
 
-    job_title = job.get("title", "")
+    job_title = job.get("title") or ""
 
     matched_titles = [
         title for title in JOB_TITLES
         if title.lower() in job_title.lower()
     ]
 
+    # Require at least one skill or title match
     if not matched_skills and not matched_titles:
         continue
 
@@ -186,7 +203,6 @@ for job in jobs:
     # Final country check
     # ----------------------------------
 
-    # Check the job location and description for country information
     country_content = (
         f"{job_location} {description} {tags}"
     ).lower()
@@ -207,14 +223,14 @@ for job in jobs:
 
     matching_jobs.append({
         "title": job_title,
-        "company": job.get("company_name", "Unknown"),
+        "company": job.get("company_name") or "Unknown",
         "location": job_location,
         "salary": salary,
         "distance": distance,
         "remote": is_remote,
         "skills": matched_skills,
         "score": score,
-        "url": job.get("url", "")
+        "url": job.get("url") or ""
     })
 
 
@@ -229,7 +245,7 @@ matching_jobs.sort(
 
 
 # ----------------------------------
-# 7. Export all jobs to one TXT file
+# 7. Export jobs to numbered TXT file
 # ----------------------------------
 
 jobs_directory = Path(__file__).parent / "Jobs"
@@ -255,7 +271,6 @@ with open(file_path, "w", encoding="utf-8") as file:
 
     for job in matching_jobs:
 
-        # Display remote status or geographical distance
         distance_text = (
             "Remote"
             if job["remote"]
