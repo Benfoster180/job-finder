@@ -1,1 +1,53 @@
-#Place holder just for git setup
+# Job Finder
+
+Job Finder is a Python application designed to help you discover job opportunities across multiple locations.
+
+## Features
+
+- Search for job opportunities across multiple locations.
+- Customise your search locations.
+- Calculate geographical distances between locations.
+- Filter job opportunities based on distance.
+
+## Configuration
+
+You can customise your search settings using the configuration files located in the `config/` directory.
+
+### Search Locations
+
+To change the locations included in your job search, edit:
+
+`config/config.py`
+
+Update the `LOCATIONS` list with your preferred locations:
+
+```python
+LOCATIONS = [
+    "Reading",
+    "London",
+    "Bristol",
+    "Manchester",
+    "Remote"
+]
+```
+
+Add or remove locations as required.
+
+## Usage
+
+Run the application using:
+
+```bash
+python main.py
+```
+
+The application will use the locations defined in your configuration file when searching for job opportunities.
+
+## Requirements
+
+- Python 3
+- GeoPy
+
+## Project Status
+
+Job Finder is currently under development. Additional features and improvements will be introduced as the project progresses.
