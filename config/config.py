@@ -1,12 +1,40 @@
+
+# ----------------------------------
+# 1. Country restriction
+# ----------------------------------
+
+COUNTRY = "United Kingdom"
+
+
+# ----------------------------------
+# 2. Location settings
+# ----------------------------------
+
+# Home location used for distance calculations
+HOME_LOCATION = "Reading"
+
+# Maximum distance from home in miles
+MAX_DISTANCE = 200
+
+# Locations to include in the job search
 LOCATIONS = [
     "London",
     "Bristol",
     "Manchester"
 ]
 
-Home_Location = "Reading"
 
-MAX_DISTANCE = 50
+# ----------------------------------
+# 3. Remote job preference
+# ----------------------------------
+
+# Available options: "remote", "onsite", "both"
+REMOTE_MODE = "both"
+
+
+# ----------------------------------
+# 4. Skills to search for
+# ----------------------------------
 
 SKILLS = [
     "Python",
@@ -17,6 +45,11 @@ SKILLS = [
     "Power BI",
     "Databricks"
 ]
+
+
+# ----------------------------------
+# 5. Preferred job titles
+# ----------------------------------
 
 JOB_TITLES = [
     "Data Engineer",
