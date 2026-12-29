@@ -1,7 +1,26 @@
-LOCATIONS = [ #Locations you'll be searching for jobs in
-    "Reading",
+LOCATIONS = [
     "London",
     "Bristol",
-    "Manchester",
-    "Remote"
+    "Manchester"
+]
+
+Home_Location = "Reading"
+
+MAX_DISTANCE = 50
+
+SKILLS = [
+    "Python",
+    "SQL",
+    "AWS",
+    "PySpark",
+    "Terraform",
+    "Power BI",
+    "Databricks"
+]
+
+JOB_TITLES = [
+    "Data Engineer",
+    "Cloud Engineer",
+    "Analytics Engineer",
+    "DevOps Engineer"
 ]

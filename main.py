@@ -1,8 +1,238 @@
+
+import requests
+from pathlib import Path
+
+from geopy.geocoders import Nominatim
 from geopy.distance import geodesic
+from geopy.exc import GeocoderTimedOut, GeocoderUnavailable
 
-reading = (51.4545, -0.9781)
-london = (51.5072, -0.1276)
+from config.config import (
+    LOCATIONS,
+    Home_Location,
+    MAX_DISTANCE,
+    SKILLS,
+    JOB_TITLES
+)
 
-distance = geodesic(reading, london).miles
 
-print(f"Reading to London: {distance:.2f} miles")
+# ----------------------------------
+# 1. Initialise geocoder
+# ----------------------------------
+
+geolocator = Nominatim(
+    user_agent="job_finder",
+    timeout=10
+)
+
+print(f"Finding coordinates for {Home_Location}...")
+
+try:
+    home = geolocator.geocode(Home_Location)
+
+    if home is None:
+        raise ValueError(
+            f"Could not find home location: {Home_Location}"
+        )
+
+except (GeocoderTimedOut, GeocoderUnavailable) as error:
+    raise RuntimeError(
+        f"Could not retrieve home coordinates: {error}"
+    )
+
+home_coordinates = (home.latitude, home.longitude)
+
+
+# ----------------------------------
+# 2. Get coordinates for search locations
+# ----------------------------------
+
+location_coordinates = {}
+
+for location in LOCATIONS:
+
+    try:
+        destination = geolocator.geocode(location)
+
+        if destination is None:
+            print(f"Could not find location: {location}")
+            continue
+
+        coordinates = (
+            destination.latitude,
+            destination.longitude
+        )
+
+        distance = geodesic(
+            home_coordinates,
+            coordinates
+        ).miles
+
+        location_coordinates[location] = coordinates
+
+        print(
+            f"{location}: {distance:.2f} miles "
+            f"from {Home_Location}"
+        )
+
+    except (GeocoderTimedOut, GeocoderUnavailable) as error:
+        print(f"Could not retrieve {location}: {error}")
+        continue
+
+
+# ----------------------------------
+# 3. Retrieve jobs from Arbeitnow
+# ----------------------------------
+
+API_URL = "https://www.arbeitnow.com/api/job-board-api"
+
+print("\nRetrieving job listings...")
+
+response = requests.get(API_URL, timeout=20)
+response.raise_for_status()
+
+jobs = response.json().get("data", [])
+
+print(f"Retrieved {len(jobs)} jobs.")
+
+
+# ----------------------------------
+# 4. Match jobs
+# ----------------------------------
+
+matching_jobs = []
+
+for job in jobs:
+
+    job_location = job.get("location", "")
+
+    # Match configured locations
+    matched_location = next(
+        (
+            location for location in location_coordinates
+            if location.lower() in job_location.lower()
+        ),
+        None
+    )
+
+    if matched_location is None:
+        continue
+
+    # Calculate distance from home
+    distance = geodesic(
+        home_coordinates,
+        location_coordinates[matched_location]
+    ).miles
+
+    # Check maximum distance
+    if distance > MAX_DISTANCE:
+        continue
+
+    # Combine job description and tags
+    description = job.get("description", "")
+    tags = " ".join(job.get("tags", []))
+
+    job_content = f"{description} {tags}".lower()
+
+    # Find matching skills
+    matched_skills = [
+        skill for skill in SKILLS
+        if skill.lower() in job_content
+    ]
+
+    # Find matching job titles
+    job_title = job.get("title", "")
+
+    matched_titles = [
+        title for title in JOB_TITLES
+        if title.lower() in job_title.lower()
+    ]
+
+    # Require at least one matching skill or title
+    if not matched_skills and not matched_titles:
+        continue
+
+    # Calculate match score
+    score = (
+        len(matched_skills) * 10
+        + len(matched_titles) * 20
+    )
+
+    # Retrieve salary if available
+    salary = job.get("salary") or "Not specified"
+
+    matching_jobs.append({
+        "title": job_title,
+        "company": job.get("company_name", "Unknown"),
+        "location": job_location,
+        "salary": salary,
+        "distance": distance,
+        "skills": matched_skills,
+        "score": score,
+        "url": job.get("url", "")
+    })
+
+
+# ----------------------------------
+# 5. Sort matching jobs
+# ----------------------------------
+
+matching_jobs.sort(
+    key=lambda job: job["score"],
+    reverse=True
+)
+
+
+
+# ----------------------------------
+# 6. Export all jobs to one TXT file
+# ----------------------------------
+
+jobs_directory = Path(__file__).parent / "Jobs"
+
+jobs_directory.mkdir(parents=True, exist_ok=True)
+
+# Find existing numbered job files
+existing_numbers = []
+
+for file in jobs_directory.glob("jobs*.txt"):
+
+    if file.stem.startswith("jobs"):
+
+        number = file.stem[4:]
+
+        if number.isdigit():
+            existing_numbers.append(int(number))
+
+# Get the next available number
+next_number = max(existing_numbers, default=0) + 1
+
+file_path = jobs_directory / f"jobs{next_number}.txt"
+
+with open(file_path, "w", encoding="utf-8") as file:
+
+    for job in matching_jobs:
+
+        file.write(
+            f"{job['title']} | "
+            f"{job['location']} | "
+            f"{job['salary']} | "
+            f"{job['distance']:.2f} miles\n"
+        )
+
+        file.write(f"{job['url']}\n\n")
+
+print(f"Created: {file_path}")
+
+
+# ----------------------------------
+# 7. Display results
+# ----------------------------------
+
+print("\n" + "=" * 50)
+print("JOB SEARCH COMPLETE")
+print("=" * 50)
+
+print(f"Total matching jobs: {len(matching_jobs)}")
+print(f"Output file: {file_path}")
+
+print("=" * 50)
