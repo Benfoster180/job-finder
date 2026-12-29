@@ -1,11 +1,13 @@
 # Job Finder
 
-Job Finder is a Python application designed to help you discover relevant job opportunities across multiple locations. It retrieves job listings from a public jobs API and filters them based on your preferred locations, skills and job titles.
+Job Finder is a Python application designed to help you discover relevant job opportunities across multiple locations. It retrieves job listings from a public jobs API and filters them based on your preferred locations, skills, job titles and country.
 
 ## Features
 
 - Retrieve job listings using the Arbeitnow public job API.
 - Search across multiple configurable locations.
+- Include remote jobs, onsite jobs or both.
+- Restrict opportunities to a configured country.
 - Match job descriptions against a list of preferred skills.
 - Match job titles against preferred job roles.
 - Calculate geographical distances from a configured home location.
@@ -31,6 +33,32 @@ LOCATIONS = [
     "Manchester"
 ]
 ```
+
+### Country Restriction
+
+Set the country you want your job search to be restricted to:
+
+```python
+COUNTRY = "United Kingdom"
+```
+
+The country is used as a final check before a job is added to the results. Jobs that cannot be matched to the configured country are excluded.
+
+### Remote Job Preference
+
+Choose which types of jobs you want to include:
+
+```python
+REMOTE_MODE = "both"
+```
+
+Available options:
+
+- `"remote"` – Only include remote jobs.
+- `"onsite"` – Only include non-remote jobs.
+- `"both"` – Include remote and non-remote jobs.
+
+Remote jobs bypass geographical distance filtering, while non-remote jobs must match a configured search location and fall within the maximum distance.
 
 ### Home Location and Distance
 
@@ -80,6 +108,8 @@ Each matching skill contributes 10 points to the job's matching score, while eac
 
 Jobs are then sorted by their matching score, with the highest-scoring opportunities appearing first.
 
+Before a job is added to the results, it must also pass the configured country restriction.
+
 ## Output
 
 Matching jobs are exported into the `Jobs/` directory.
@@ -101,6 +131,8 @@ Each job is exported with the following information:
 Job Title | Location | Salary | Distance
 Job URL
 ```
+
+Remote jobs display `Remote` instead of a geographical distance.
 
 Salary information is included when available through the API.
 

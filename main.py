@@ -11,12 +11,24 @@ from config.config import (
     Home_Location,
     MAX_DISTANCE,
     SKILLS,
-    JOB_TITLES
+    JOB_TITLES,
+    REMOTE_MODE,
+    COUNTRY
 )
 
 
 # ----------------------------------
-# 1. Initialise geocoder
+# 1. Validate configuration
+# ----------------------------------
+
+if REMOTE_MODE not in ["remote", "onsite", "both"]:
+    raise ValueError(
+        "REMOTE_MODE must be 'remote', 'onsite' or 'both'"
+    )
+
+
+# ----------------------------------
+# 2. Initialise geocoder
 # ----------------------------------
 
 geolocator = Nominatim(
@@ -43,7 +55,7 @@ home_coordinates = (home.latitude, home.longitude)
 
 
 # ----------------------------------
-# 2. Get coordinates for search locations
+# 3. Get coordinates for search locations
 # ----------------------------------
 
 location_coordinates = {}
@@ -80,7 +92,7 @@ for location in LOCATIONS:
 
 
 # ----------------------------------
-# 3. Retrieve jobs from Arbeitnow
+# 4. Retrieve jobs from Arbeitnow
 # ----------------------------------
 
 API_URL = "https://www.arbeitnow.com/api/job-board-api"
@@ -93,10 +105,12 @@ response.raise_for_status()
 jobs = response.json().get("data", [])
 
 print(f"Retrieved {len(jobs)} jobs.")
+print(f"Country: {COUNTRY}")
+print(f"Remote mode: {REMOTE_MODE}")
 
 
 # ----------------------------------
-# 4. Match jobs
+# 5. Match jobs
 # ----------------------------------
 
 matching_jobs = []
@@ -105,41 +119,59 @@ for job in jobs:
 
     job_location = job.get("location", "")
 
-    # Match configured locations
-    matched_location = next(
-        (
-            location for location in location_coordinates
-            if location.lower() in job_location.lower()
-        ),
-        None
-    )
+    # Check whether the job is remote
+    is_remote = job.get("remote", False)
 
-    if matched_location is None:
+    # Apply remote preference
+    if REMOTE_MODE == "remote" and not is_remote:
         continue
 
-    # Calculate distance from home
-    distance = geodesic(
-        home_coordinates,
-        location_coordinates[matched_location]
-    ).miles
-
-    # Check maximum distance
-    if distance > MAX_DISTANCE:
+    if REMOTE_MODE == "onsite" and is_remote:
         continue
 
-    # Combine job description and tags
+    # ----------------------------------
+    # Distance filtering
+    # ----------------------------------
+
+    if is_remote:
+
+        distance = None
+
+    else:
+
+        matched_location = next(
+            (
+                location for location in location_coordinates
+                if location.lower() in job_location.lower()
+            ),
+            None
+        )
+
+        if matched_location is None:
+            continue
+
+        distance = geodesic(
+            home_coordinates,
+            location_coordinates[matched_location]
+        ).miles
+
+        if distance > MAX_DISTANCE:
+            continue
+
+    # ----------------------------------
+    # Skills and job title matching
+    # ----------------------------------
+
     description = job.get("description", "")
     tags = " ".join(job.get("tags", []))
 
     job_content = f"{description} {tags}".lower()
 
-    # Find matching skills
     matched_skills = [
         skill for skill in SKILLS
         if skill.lower() in job_content
     ]
 
-    # Find matching job titles
     job_title = job.get("title", "")
 
     matched_titles = [
@@ -147,17 +179,30 @@ for job in jobs:
         if title.lower() in job_title.lower()
     ]
 
-    # Require at least one matching skill or title
     if not matched_skills and not matched_titles:
         continue
 
+    # ----------------------------------
+    # Final country check
+    # ----------------------------------
+
+    # Check the job location and description for country information
+    country_content = (
+        f"{job_location} {description} {tags}"
+    ).lower()
+
+    if COUNTRY.lower() not in country_content:
+        continue
+
+    # ----------------------------------
     # Calculate match score
+    # ----------------------------------
+
     score = (
         len(matched_skills) * 10
         + len(matched_titles) * 20
     )
 
-    # Retrieve salary if available
     salary = job.get("salary") or "Not specified"
 
     matching_jobs.append({
@@ -166,6 +211,7 @@ for job in jobs:
         "location": job_location,
         "salary": salary,
         "distance": distance,
+        "remote": is_remote,
         "skills": matched_skills,
         "score": score,
         "url": job.get("url", "")
@@ -173,7 +219,7 @@ for job in jobs:
 
 
 # ----------------------------------
-# 5. Sort matching jobs
+# 6. Sort matching jobs
 # ----------------------------------
 
 matching_jobs.sort(
@@ -182,9 +228,8 @@ matching_jobs.sort(
 )
 
 
-
 # ----------------------------------
-# 6. Export all jobs to one TXT file
+# 7. Export all jobs to one TXT file
 # ----------------------------------
 
 jobs_directory = Path(__file__).parent / "Jobs"
@@ -196,12 +241,10 @@ existing_numbers = []
 
 for file in jobs_directory.glob("jobs*.txt"):
 
-    if file.stem.startswith("jobs"):
+    number = file.stem[4:]
 
-        number = file.stem[4:]
-
-        if number.isdigit():
-            existing_numbers.append(int(number))
+    if number.isdigit():
+        existing_numbers.append(int(number))
 
 # Get the next available number
 next_number = max(existing_numbers, default=0) + 1
@@ -212,11 +255,18 @@ with open(file_path, "w", encoding="utf-8") as file:
 
     for job in matching_jobs:
 
+        # Display remote status or geographical distance
+        distance_text = (
+            "Remote"
+            if job["remote"]
+            else f"{job['distance']:.2f} miles"
+        )
+
         file.write(
             f"{job['title']} | "
             f"{job['location']} | "
             f"{job['salary']} | "
-            f"{job['distance']:.2f} miles\n"
+            f"{distance_text}\n"
         )
 
         file.write(f"{job['url']}\n\n")
@@ -225,7 +275,7 @@ print(f"Created: {file_path}")
 
 
 # ----------------------------------
-# 7. Display results
+# 8. Display results
 # ----------------------------------
 
 print("\n" + "=" * 50)
@@ -233,6 +283,8 @@ print("JOB SEARCH COMPLETE")
 print("=" * 50)
 
 print(f"Total matching jobs: {len(matching_jobs)}")
+print(f"Country: {COUNTRY}")
+print(f"Remote mode: {REMOTE_MODE}")
 print(f"Output file: {file_path}")
 
 print("=" * 50)
